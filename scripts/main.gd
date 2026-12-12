@@ -44,6 +44,7 @@ var mouse_prec := Vector2.ZERO
 var mouse_giu := Vector2.ZERO
 var tocchi := {}
 var due_dita := false
+var dita := ToccoMappa.new()   # gesti con le dita
 var cache_tex := {}
 var cache_mat := {}
 
@@ -823,41 +824,20 @@ func _esagono_sotto(pos: Vector2) -> String:
 func _unhandled_input(ev: InputEvent) -> void:
 	if not in_partita or popup_aperto:
 		return
-	# tocco: un dito trascina (emulato come mouse), due dita pizzicano e ruotano
-	if ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.pressed:
-			tocchi[st.index] = st.position
-		else:
-			tocchi.erase(st.index)
-		due_dita = tocchi.size() >= 2
-		if due_dita:
-			trascina = 0
+	# dita (iPad): un dito sposta, due dita pizzicano, ruotano come le dita e, salendo o scendendo insieme,
+	# inclinano la vista; dopo un gesto a due dita il dito rimasto non sposta finché non si alzano tutte
+	var g := dita.evento(ev)
+	if not g.is_empty():
+		if g["clic"]:
+			_clic(_punto_sotto(g["centro"]))
+		if g["dita"] >= 2 or g["sposta"] != Vector2.ZERO:
+			distanza /= g["zoom"]
+			yaw += g["ruota"]                  # la mappa gira come le dita
+			pitch -= g["inclina"] * 0.004      # due dita che salgono: vista più radente (qui il beccheggio è negativo)
+			_sposta(g["sposta"])
 		return
-	if ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		if tocchi.size() >= 2 and tocchi.has(sd.index):
-			var ids: Array = tocchi.keys()
-			var altro: int = ids[1] if ids[0] == sd.index else ids[0]
-			var a0: Vector2 = tocchi[sd.index]
-			var b0: Vector2 = tocchi[altro]
-			var a1: Vector2 = sd.position
-			var d0 := a0.distance_to(b0)
-			var d1 := a1.distance_to(b0)
-			if d0 > 10 and d1 > 10:
-				distanza = clampf(distanza * d0 / d1, 2.5, 42.0)
-			var ang := (a1 - b0).angle() - (a0 - b0).angle()
-			yaw -= wrapf(ang, -PI, PI)
-			tocchi[sd.index] = a1
-			_aggiorna_camera()
-		elif tocchi.has(sd.index):
-			tocchi[sd.index] = sd.position
-		return
-	if due_dita and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
-		if ev is InputEventMouseButton and not (ev as InputEventMouseButton).pressed:
-			trascina = 0
-			if tocchi.size() < 2:
-				due_dita = false
+	# eventi del mouse simulati dal tocco: il tocco è già gestito sopra
+	if ToccoMappa.mouse_finto(ev):
 		return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
